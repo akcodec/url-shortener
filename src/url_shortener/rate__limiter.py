@@ -1,44 +1,74 @@
-"""Rate limiting algorithms and their behavior.
-
-Algorithm       Behavior
-Fixed Window    Limits requests within a fixed duration.
-Sliding Window  Tracks requests within a recent duration.
-Token Bucket    Allows controlled bursts.
-Leaky Bucket    Processes traffic at a relatively uniform rate.
-"""
-
 from fastapi import Request, HTTPException
 from redis.exceptions import RedisError
 
 from url_shortener.cache import redis_client
 
 
-LIMIT = 10
-WINDOW = 60
+CAPACITY = 12
+REFILL_SECONDS = 5
 
 
-RATE_LIMIT_SCRIPT = """
-local count = redis.call('INCR', KEYS[1])
+TOKEN_BUCKET_SCRIPT = """
+local key = KEYS[1]
+local capacity = tonumber(ARGV[1])
+local refill_seconds = tonumber(ARGV[2])
 
-if count == 1 then
-    redis.call('EXPIRE', KEYS[1], ARGV[1])
+local time = redis.call('TIME')
+local now = tonumber(time[1]) + tonumber(time[2]) / 1000000
+
+local data = redis.call(
+    'HMGET', key, 'tokens', 'last_updated'
+)
+
+local tokens = tonumber(data[1]) or capacity
+local last_updated = tonumber(data[2]) or now
+
+local elapsed = math.max(0, now - last_updated)
+
+tokens = math.min(
+    capacity,
+    tokens + elapsed / refill_seconds
+)
+
+local allowed = 0
+local retry_after = 0
+
+if tokens >= 1 then
+    tokens = tokens - 1
+    allowed = 1
+else
+    retry_after = math.ceil(
+        (1 - tokens) * refill_seconds
+    )
 end
 
-return {count, redis.call('TTL', KEYS[1])}
+redis.call(
+    'HSET', key,
+    'tokens', tokens,
+    'last_updated', now
+)
+
+redis.call(
+    'EXPIRE', key,
+    math.ceil(capacity * refill_seconds) + 1
+)
+
+return {allowed, math.floor(tokens), retry_after}
 """
 
 
 def enforce_create_limit(request: Request):
 
     client_ip = request.client.host
-    key = f"rate_limit:create:{client_ip}"
+    key = f"token_bucket:create:{client_ip}"
 
     try:
-        count, ttl = redis_client.eval(
-            RATE_LIMIT_SCRIPT,
+        allowed, remaining, retry_after = redis_client.eval(
+            TOKEN_BUCKET_SCRIPT,
             1,
             key,
-            WINDOW
+            CAPACITY,
+            REFILL_SECONDS
         )
 
     except RedisError:
@@ -47,11 +77,9 @@ def enforce_create_limit(request: Request):
             detail="Rate limiter unavailable"
         )
 
-    if count > LIMIT:
+    if not allowed:
         raise HTTPException(
             status_code=429,
-            detail="Too many requests",
-            headers={
-                "Retry-After": str(max(ttl, 1))
-            }
+            detail="Rate limit exceeded",
+            headers={"Retry-After": str(retry_after)}
         )
