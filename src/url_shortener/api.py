@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from url_shortener.cache import cache_url, get_cached_url
 from url_shortener.database import get_db
 from url_shortener.models import Link
+from url_shortener.rate__limiter import enforce_create_limit
 
 
 app = FastAPI(title="URL Shortener")
@@ -33,7 +34,11 @@ def health_check():
     return {"status": "ok"}
 
 
-@app.post("/api/v1/links", status_code=201)
+@app.post(
+    "/api/v1/links",
+    status_code=201,
+    dependencies=[Depends(enforce_create_limit)],
+)
 def create_link(data: CreateLinkRequest, request: Request, db: Session = Depends(get_db)):
     original_url = str(data.original_url)
     for _ in range(5):
