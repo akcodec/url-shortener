@@ -1,17 +1,19 @@
-
-import string
 import secrets
-from threading import Lock
+import string
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, AnyHttpUrl
+from pydantic import AnyHttpUrl, BaseModel
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from url_shortener.cache import cache_url, get_cached_url
+from url_shortener.database import get_db
+from url_shortener.models import Link
+
 
 app = FastAPI(title="URL Shortener")
-
-# In-memory storage
-links: dict[str, str] = {}
-links_lock = Lock()
 
 
 class CreateLinkRequest(BaseModel):
@@ -20,7 +22,6 @@ class CreateLinkRequest(BaseModel):
 
 def generate_short_code(length: int = 7) -> str:
     characters = string.ascii_letters + string.digits
-
     return "".join(
         secrets.choice(characters)
         for _ in range(length)
@@ -33,20 +34,19 @@ def health_check():
 
 
 @app.post("/api/v1/links", status_code=201)
-def create_link(data: CreateLinkRequest, request: Request):
-
+def create_link(data: CreateLinkRequest, request: Request, db: Session = Depends(get_db)):
     original_url = str(data.original_url)
-
     for _ in range(5):
         short_code = generate_short_code()
-
-        with links_lock:
-            if short_code in links:
-                continue
-
-            links[short_code] = original_url
+        statement = (
+            insert(Link)
+            .values(short_code=short_code, original_url=original_url)
+            .on_conflict_do_nothing(index_elements=[Link.short_code])
+            .returning(Link.id)
+        )
+        if db.scalar(statement) is not None:
+            db.commit()
             break
-
     else:
         raise HTTPException(
             status_code=503,
@@ -65,17 +65,19 @@ def create_link(data: CreateLinkRequest, request: Request):
     }
 
 
-@app.get("/{short_code}")
-def redirect_link(short_code: str):
-
-    with links_lock:
-        original_url = links.get(short_code)
-
+@app.get("/{short_code}", name="redirect_link")
+def redirect_link(short_code: str, db: Session = Depends(get_db)):
+    original_url = get_cached_url(short_code)
     if original_url is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Short URL not found"
+        original_url = db.scalar(
+            select(Link.original_url).where(Link.short_code == short_code)
         )
+        if original_url is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Short URL not found"
+            )
+        cache_url(short_code, original_url)
 
     return RedirectResponse(
         url=original_url,
