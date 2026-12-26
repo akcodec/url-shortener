@@ -16,6 +16,21 @@ services:
     container_name: url-shortener-redis
     ports:
       - "127.0.0.1:6380:6379"
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8003:8000"
+
+    environment:
+      DATABASE_URL: postgresql+psycopg://shortener:local_dev_password@db:5432/shortener
+      REDIS_URL: redis://redis:6379/0
+
+    depends_on:
+      - db
+      - redis
+
+    cpus: 2
+    mem_limit: 512m
 
 volumes:
   postgres_data:
