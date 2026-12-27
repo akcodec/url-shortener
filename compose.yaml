@@ -32,6 +32,17 @@ services:
     cpus: 2
     mem_limit: 512m
 
+    command:
+      - /app/.venv/bin/uvicorn
+      - url_shortener.api:app
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+      - --workers
+      - "8"
+      - --no-access-log
+
 volumes:
   postgres_data:
 
