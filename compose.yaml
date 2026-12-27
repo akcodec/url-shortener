@@ -1,3 +1,31 @@
+x-api: &api
+  image: url-shortener-api:local
+  networks: [default, proxy]
+  environment:
+    DATABASE_URL: postgresql+psycopg://shortener:local_dev_password@db:5432/shortener
+    REDIS_URL: redis://redis:6379/0
+
+  depends_on:
+    - db
+    - redis
+
+  cpus: 1
+  mem_limit: 256m
+
+  command:
+    - /app/.venv/bin/uvicorn
+    - url_shortener.api:app
+    - --host
+    - "0.0.0.0"
+    - --port
+    - "8000"
+    - --workers
+    - "2"
+    - --proxy-headers
+    - --forwarded-allow-ips
+    - "172.30.83.254"
+    - --no-access-log
+
 services:
   db:
     image: postgres:16
@@ -16,33 +44,33 @@ services:
     container_name: url-shortener-redis
     ports:
       - "127.0.0.1:6380:6379"
-  api:
+
+  api1:
+    <<: *api
     build: .
+
+  api2:
+    <<: *api
+    pull_policy: never
+
+  nginx:
+    image: nginx:alpine
+    depends_on: [api1, api2]
     ports:
-      - "127.0.0.1:8003:8000"
-
+      - "127.0.0.1:8003:80"
+    networks:
+      proxy:
+        ipv4_address: 172.30.83.254
     environment:
-      DATABASE_URL: postgresql+psycopg://shortener:local_dev_password@db:5432/shortener
-      REDIS_URL: redis://redis:6379/0
+      SHOW_UPSTREAM: "${SHOW_UPSTREAM:-1}"
+    volumes:
+      - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
 
-    depends_on:
-      - db
-      - redis
-
-    cpus: 2
-    mem_limit: 512m
-
-    command:
-      - /app/.venv/bin/uvicorn
-      - url_shortener.api:app
-      - --host
-      - "0.0.0.0"
-      - --port
-      - "8000"
-      - --workers
-      - "4"
-      - --no-access-log
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: 172.30.83.0/24
 
 volumes:
   postgres_data:
-
