@@ -40,7 +40,7 @@ services:
       - --port
       - "8000"
       - --workers
-      - "8"
+      - "4"
       - --no-access-log
 
 volumes:

@@ -1,20 +1,33 @@
 import secrets
 import string
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import AnyHttpUrl, BaseModel
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from url_shortener.cache import cache_url, get_cached_url
-from url_shortener.database import get_db
+from url_shortener.cache import async_redis_client, cache_url, get_cached_url, redis_client
+from url_shortener.database import async_engine, engine, get_async_db, get_db
 from url_shortener.models import Link
 from url_shortener.rate__limiter import enforce_create_limit
 
 
-app = FastAPI(title="URL Shortener")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        yield
+    finally:
+        await async_redis_client.aclose()
+        await async_engine.dispose()
+        redis_client.close()
+        engine.dispose()
+
+
+app = FastAPI(title="URL Shortener", lifespan=lifespan)
 
 
 class CreateLinkRequest(BaseModel):
@@ -71,18 +84,19 @@ def create_link(data: CreateLinkRequest, request: Request, db: Session = Depends
 
 
 @app.get("/{short_code}", name="redirect_link")
-def redirect_link(short_code: str, db: Session = Depends(get_db)):
-    original_url = get_cached_url(short_code)
+async def redirect_link(short_code: str, db: AsyncSession = Depends(get_async_db)):
+    original_url = await get_cached_url(short_code)
     if original_url is None:
-        original_url = db.scalar(
+        result = await db.execute(
             select(Link.original_url).where(Link.short_code == short_code)
         )
+        original_url = result.scalar_one_or_none()
         if original_url is None:
             raise HTTPException(
                 status_code=404,
                 detail="Short URL not found"
             )
-        cache_url(short_code, original_url)
+        await cache_url(short_code, original_url)
 
     return RedirectResponse(
         url=original_url,
