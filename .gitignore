@@ -11,3 +11,4 @@ wheels/
 
 # Local environment variables
 .env
+/test_data/
