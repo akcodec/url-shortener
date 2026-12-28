@@ -22,6 +22,12 @@ async_redis_client = AsyncRedis.from_url(
 )
 
 
+def get_cache_lock(short_code: str):
+    return async_redis_client.lock(
+        f"url-shortener:lock:{short_code}", timeout=5, blocking_timeout=1
+    )
+
+
 async def get_cached_url(short_code: str) -> str | None:
     try:
         return await async_redis_client.get(f"url-shortener:link:{short_code}")
