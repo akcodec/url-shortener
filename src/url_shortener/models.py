@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
@@ -37,4 +38,17 @@ class Link(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False
+    )
+
+
+class ClickEvent(Base):
+    __tablename__ = "click_events"
+
+    event_id: Mapped[UUID] = mapped_column(primary_key=True)
+    short_code: Mapped[str] = mapped_column(String(7), index=True)
+    clicked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    referrer_domain: Mapped[str | None] = mapped_column(Text)
+    user_agent: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
     )

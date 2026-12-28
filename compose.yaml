@@ -1,9 +1,11 @@
 x-api: &api
   image: url-shortener-api:local
   networks: [default, proxy]
-  environment:
+  environment: &app-env
     DATABASE_URL: postgresql+psycopg://shortener:local_dev_password@db:5432/shortener
     REDIS_URL: redis://redis:6379/0
+    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    KAFKA_TOPIC: url-clicks
 
   depends_on:
     - db
@@ -82,6 +84,23 @@ services:
     entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
     command: ["--bootstrap-server", "kafka:9092", "--create", "--if-not-exists",
               "--topic", "url-clicks", "--partitions", "3", "--replication-factor", "1"]
+
+  consumer:
+    image: url-shortener-api:local
+    pull_policy: never
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_started
+      kafka-init:
+        condition: service_completed_successfully
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        /app/.venv/bin/alembic upgrade head
+        exec /app/.venv/bin/python -m url_shortener.kafka_consumer
+    stop_grace_period: 30s
 
   api1:
     <<: *api
