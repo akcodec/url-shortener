@@ -24,3 +24,57 @@ flowchart LR
 - Database error par total 3 attempts hote hain. Beech mein 1 aur 2 seconds ka wait hai. Aakhri failure par process exit hota hai. Database theek hone ke baad consumer restart karo.
 - Malformed message par us partition ko pause karte hain. Offset pending rehta hai aur baaki partitions chal sakte hain. Restart par wahi bad record dobara mil sakta hai. Iska manual resolution chahiye.
 - Ek baar mein ek record aur har record ka alag commit throughput limit karte hain. Kafka retention expire ho sakti hai. Producer ki local queue se Kafka tak pahunchne se pehle bhi event lose ho sakta hai.
+
+## Click Analytics API
+
+`GET /api/v1/links/{short_code}/analytics` sirf development ke liye hai. Auth nahi hai. Default mein 404 milta hai. Local Compose start karne se pehle PowerShell mein `$env:ENABLE_DEV_ANALYTICS = "1"` set karo aur api1, api2 recreate karo. Enable hone par koi bhi reachable client kisi bhi code ki analytics dekh sakta hai. Public deployment mein enable mat karo.
+
+1. FastAPI optional start_date aur end_date parse karta hai. Galat date ya start ke pehle end ho toh 422. Dono dates UTC mein inclusive hain. Ek hi date dene par sirf us side ka filter lagta hai.
+2. link_analytics existing get_async_db se AsyncSession leta hai. links mein code check hota hai. Missing code par 404. Existing link ke liye matching events na hon toh total 0 aur dono lists empty.
+3. PostgreSQL clicked_at ko UTC date mein convert karke GROUP BY aur COUNT(*) karta hai. ORDER BY se purane din pehle aate hain. Sirf clicks wale din milte hain. Python in daily counts ko jodta hai, raw events load nahi karta.
+4. Doosri query mein NULLIF empty string ko NULL banata hai. COALESCE missing domain ko unknown banata hai. Har domain ka count nikal kar highest count pehle aur tie mein domain alphabetically aata hai. LIMIT 10 sirf referrers par hai.
+5. Endpoint sirf saved click_events padhta hai. Consumer lag ho toh recent clicks baad mein dikhenge. Default READ COMMITTED mein dono queries ke beech naya commit ho toh results mein thoda difference aa sakta hai.
+
+event_id primary key aur short_code par B-tree index hai. Popular code ki chhoti date range ke liye (short_code, clicked_at) index kam rows scan karne mein help kar sakta hai. Iski storage aur insert cost bhi hai. Abhi index add nahi kiya. Pehle realistic data par EXPLAIN ANALYZE se check karna chahiye.
+
+Tests ke liye migrated local PostgreSQL aur `$env:RUN_ANALYTICS_TESTS = "1"` use karo. `uv run --env-file .env pytest -q tests/test_analytics.py` temporary tables mein data banata hai. Real links aur clicks change nahi hote.
+
+## Click analytics ka composite B-tree index
+
+Local PostgreSQL par migration `a37e51c93bf2` se `idx_click_events_short_code_clicked_at` add kiya. Pehle short_code ki equality se ek link milta hai. Us code ke andar clicked_at sorted hota hai, toh B-tree seedha relevant time range tak pahunch sakta hai. Ye tab useful hai jab bahut saare clicks mein se sirf kuch rows match karein.
+
+`ix_click_events_short_code` ka kaam composite index ka pehla column bhi kar sakta hai. Purana index chhota ho sakta hai aur code-only queries mein useful reh sakta hai. Abhi dono rakhe hain. Extra index disk space leta hai aur har insert par update hota hai. Downgrade sirf naya index hatata hai.
+
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT COUNT(*) FROM click_events
+WHERE short_code = 'LT00001' AND clicked_at >= NOW() - INTERVAL '7 days';
+```
+
+| Local measurement | Pehle | Baad mein |
+|---|---|---|
+| Scan | Bitmap Index Scan (ix_click_events_short_code) + Bitmap Heap Scan | Sequential Scan |
+| First execution | 0.863 ms | 0.137 ms |
+| Warm median (1 warm-up ke baad 5 runs) | 0.124 ms | 0.089 ms |
+| First execution buffers (planning alag) | 2 shared hits, 0 reads | 1 shared hit, 0 reads |
+
+Ek hi short code tha aur 23/23 rows match hui. Poori table ek heap page mein thi. PostgreSQL ne naya index use nahi kiya. Timing ka difference index ka speedup prove nahi karta. Meaningful comparison ke liye alag codes aur 7 din se purane events bhi chahiye.
+
+## 10 lakh synthetic clicks par composite index test
+
+PowerShell se project root mein run karo.
+
+```powershell
+Get-Content scripts/benchmark_click_index.sql | docker compose exec -T db psql -X -U shortener -d shortener
+```
+
+Temporary table mein 90 din ke 10 lakh events aur 10,000 codes the. LT00001 ke 1 lakh clicks the. Agle 99 codes ko 70% aur baaki codes ko 20% traffic mila. Same transaction mein NOW() fixed tha. Dono plans mein pehla run warm-up tha, phir 5 runs ka median liya.
+
+| Last 7 days COUNT(*) | Single-column index | Composite bhi available |
+|---|---|---|
+| Scan | Bitmap Heap Scan via short_code index | Index Only Scan |
+| Median | 149.560 ms | 10.128 ms |
+| Execution buffers per measured run | 12,136 local reads | 34 local hits |
+| Matching clicks | 7,792 | 7,792 |
+
+Pehle date filter ne 92,208 rows hatai. Composite scan ne dono conditions index mein lagayi. VACUUM ANALYZE ke baad heap fetches 0 the. Single index 7040 kB tha aur extra composite index 30 MB. Is test mein median lagbhag 14.8x faster tha. Temporary table ke local buffer reads physical disk reads ki guarantee nahi dete. Live inserts aur doosre queries ke results alag ho sakte hain. Public table mein 23 clicks hi rahe.

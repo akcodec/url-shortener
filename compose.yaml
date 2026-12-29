@@ -6,6 +6,7 @@ x-api: &api
     REDIS_URL: redis://redis:6379/0
     KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     KAFKA_TOPIC: url-clicks
+    ENABLE_DEV_ANALYTICS: "${ENABLE_DEV_ANALYTICS:-0}"
 
   depends_on:
     - db
