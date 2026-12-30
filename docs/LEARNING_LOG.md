@@ -78,3 +78,21 @@ Temporary table mein 90 din ke 10 lakh events aur 10,000 codes the. LT00001 ke 1
 | Matching clicks | 7,792 | 7,792 |
 
 Pehle date filter ne 92,208 rows hatai. Composite scan ne dono conditions index mein lagayi. VACUUM ANALYZE ke baad heap fetches 0 the. Single index 7040 kB tha aur extra composite index 30 MB. Is test mein median lagbhag 14.8x faster tha. Temporary table ke local buffer reads physical disk reads ki guarantee nahi dete. Live inserts aur doosre queries ke results alag ho sakte hain. Public table mein 23 clicks hi rahe.
+
+## Prometheus aur Grafana se monitoring
+
+Redirect slow ho toh pehle dekhna hai ki traffic badha, cache miss hua, SQL slow hua ya Kafka queue badhi. Metrics trend dikhate hain. Root cause confirm karne ke liye logs bhi check karo.
+
+- Prometheus har 10 seconds mein api1:8000 aur api2:8000 ke internal /metrics aur teen exporters se numbers khud maangta hai. Isko pull ya scrape bolte hain. Nginx /metrics block karta hai.
+- Grafana Prometheus se PromQL queries ka result lekar graphs banata hai. Dashboard aur datasource files se provision hote hain. Dono services ka data named volumes mein rehta hai.
+- Exporter service ki stats ko Prometheus format mein deta hai. Redis memory, PostgreSQL availability aur Kafka analytics-group ka partition lag alag exporters se aate hain. Lag committed offset aur log end ke beech ka gap hai. Exporter up hona aur database up hona alag checks hain.
+- Counter badhta hai, jaise requests aur acknowledged clicks. Restart par reset ho sakta hai. Gauge upar neeche hota hai, jaise queue mein pending clicks. Histogram request duration ko cumulative buckets mein count karta hai.
+- RPS ke liye `sum(rate(shortener_requests_total[2m]))` har series ki per-second rate nikal kar jodta hai. Error ratio mein 4xx aur 5xx dono hain. Traffic zero ho toh ratio blank ho sakta hai.
+- P95 ke liye `histogram_quantile(0.95, sum by (le) (rate(shortener_request_seconds_bucket[2m])))` use hota hai. Pehle workers aur instances ke same upper bound (le) wale buckets combine hote hain. Phir Prometheus bucket ke andar estimate karta hai ki 95% requests kitne time mein complete hui. P99 ke liye 0.99 use karo. Instance percentiles ka average galat ho sakta hai.
+- Har API container ke 2 workers apne counters aur histograms us container ke private tmpfs mein likhte hain. Scrape kisi bhi worker ko mile, MultiProcessCollector dono workers ka data combine karta hai. Queue gauge livesum hai. Normal shutdown par worker ka gauge remove hota hai. Abrupt kill par stale gauge container restart tak reh sakta hai. Container restart par tmpfs fresh hota hai.
+- Actual URL, short code ya event ID label banega toh har value ki nayi time series banegi. Isse memory aur disk usage badhega. Isliye route template jaise /{short_code} aur status use karte hain.
+- Redis hit ratio pehli redirect lookup ka hai. Lock ke baad double-check dobara count nahi hota. Redis error par existing fallback None deta hai, isliye woh bhi miss hai. SQL latency successful API cursor executions ki hai, pool wait aur consumer writes ki nahi.
+- Kafka send fail hone par event retry nahi hota, isliye woh failure aur drop dono mein count hota hai. Queue full aur shutdown par bhi drops ho sakte hain. Dono counters jod kar unique losses mat nikalo.
+- API CPU aur memory cgroup v2 se aate hain. Memory mein cache included hai. Docker socket, host filesystem aur privileged mode nahi chahiye. Doosre containers ke CPU aur memory ke liye local terminal mein docker stats --no-stream use karo.
+
+Local setup mein ignored .env mein GRAFANA_ADMIN_PASSWORD set karo. GRAFANA_ADMIN_USER ka default admin hai. Password first startup par initialize hota hai. Existing Grafana volume ka password environment change se reset nahi hota. PowerShell mein docker compose build api1 aur phir docker compose up -d chalao. Prometheus targets http://127.0.0.1:9090/targets aur Grafana dashboard http://127.0.0.1:3000/d/url-shortener/url-shortener par check karo.

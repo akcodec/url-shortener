@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
+from url_shortener import metrics
 from url_shortener.cache import async_redis_client, cache_url, get_cache_lock, get_cached_url, redis_client
 from url_shortener.database import async_engine, engine, get_async_db, get_db
 from url_shortener.kafka_producer import ClickPublisher
@@ -27,6 +28,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await app.state.publisher.close()
+        metrics.worker_exit()
         await async_redis_client.aclose()
         await async_engine.dispose()
         redis_client.close()
@@ -34,6 +36,10 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="URL Shortener", lifespan=lifespan)
+app.add_middleware(metrics.RequestMetrics)
+app.add_api_route("/metrics", metrics.scrape, methods=["GET"], include_in_schema=False)
+metrics.monitor_sql(engine)
+metrics.monitor_sql(async_engine.sync_engine)
 
 
 class CreateLinkRequest(BaseModel):
@@ -103,6 +109,7 @@ async def resolve_url(
     short_code: str, db: AsyncSession = Depends(get_async_db)
 ) -> str:
     original_url = await get_cached_url(short_code)
+    metrics.cache.labels("miss" if original_url is None else "hit").inc()
     if original_url is None:
         lock = get_cache_lock(short_code)
         try:
