@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>URL Shortener | Ankit Saini</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#132744;--blue:#2459df;--muted:#53647b;--line:#dce3ee;--teal:#087f71}
+body{margin:0;color:var(--ink);font:16px/1.6 "Segoe UI",Arial,sans-serif}
+main,nav,footer{width:min(1100px,90%);margin:auto}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+header,footer,details,.bar{border-bottom:1px solid var(--line)}
+nav,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:20px}
+nav{height:74px;font-weight:600;font-size:14px}
+nav a{color:var(--ink)}nav b{display:flex;align-items:center;gap:12px;margin-right:auto;font-size:17px}
+.btn{background:var(--ink);color:white;padding:9px 17px;border-radius:8px}
+.intro{padding:54px 0 38px}
+small,.tag{font:600 12px/1.5 Consolas,monospace;color:var(--blue);letter-spacing:1.3px;text-transform:uppercase}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(44px,6vw,78px);line-height:1.1;letter-spacing:-.055em;margin:10px 0 16px}
+h1 span{color:var(--blue)}
+p{color:var(--muted)}.intro p{max-width:740px;font-size:clamp(17px,2vw,21px);line-height:1.5}
+.panel{border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 7px 22px #15386808}
+.bar{padding:18px 26px;flex-wrap:wrap;gap:8px}
+h2{font-size:25px;letter-spacing:-.035em}.bar h2{font-size:21px}
+.key{display:flex;gap:18px;color:var(--muted);font-size:14px}
+.key span:before{display:inline-block;content:"";width:22px;margin:0 7px 4px 0;border-top:2px solid var(--blue)}
+.key span+span:before{border-top:2px dashed var(--teal)}
+.map{background:radial-gradient(#d9e1f0 .8px,transparent 1px) 0 0/16px 16px,#f7f9fd;padding:8px}
+svg{display:block}.map svg{width:100%;font:600 18px "Segoe UI",Arial,sans-serif;fill:var(--ink)}
+.map rect{fill:white;stroke:#ccd7e8}.map .primary{fill:var(--blue);stroke:var(--blue)}
+.sub{font-size:14px;font-weight:400;fill:var(--muted)}
+.caption{padding:14px 26px;font-size:14px;border-top:1px solid var(--line)}
+section{margin:52px 0}section h2{margin:6px 0 18px}
+details{padding:17px 0}summary{position:relative;padding-right:24px;cursor:pointer;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";position:absolute;right:0;top:0;color:var(--blue);font-size:21px;line-height:1}
+details[open] summary:after{content:"\2212"}
+details p{max-width:860px;margin:10px 0 0}
+code{font:14px Consolas,monospace;color:var(--blue);overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:right}
+th,td{padding:12px 18px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:14px;background:#f5f8fd}th:first-child,td:first-child{text-align:left}
+tr:last-child td{border:0}.findings{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin:22px 0}
+h3{font-size:18px;margin-bottom:6px}footer{border-top:1px solid var(--line);border-bottom:0;padding:24px 0;font-size:14px}
+.mobile{display:none}
+@media(max-width:760px){
+nav>a:not(.btn),.map svg{display:none}.mobile{display:block;padding:12px}
+.mobile p{margin:8px 0;background:white;padding:10px;border-radius:8px}
+.intro{padding:32px 0}.findings{grid-template-columns:1fr;gap:18px}
+td,th{padding:10px 5px;font-size:14px}.caption,.bar{padding:14px}
+section{margin:36px 0}footer{flex-wrap:wrap}code{display:block;margin-top:5px;font-size:12px}
+}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px 20px;border-bottom:1px solid var(--line)}
+button{font:600 14px/1.6 "Segoe UI",Arial,sans-serif;background:none;border:0;border-radius:7px;padding:6px 12px;cursor:pointer;color:var(--muted)}
+button:hover{background:#edf3ff}button[aria-pressed=true]{color:white;background:var(--blue)}
+.trace{padding:24px;background:#f7f9fd}.trace h3{margin:0;font-size:22px}
+.trace ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:28px;margin:22px 0}
+.trace li{position:relative;background:white;border:1px solid var(--line);border-radius:12px;padding:16px}
+.trace b{color:var(--blue)}.trace li p{margin-top:6px;line-height:1.45}
+.trace li:not(:last-child):after{content:"\2192";position:absolute;top:42%;right:-25px;font-size:21px;color:var(--blue)}
+.trace li.parallel:after{content:"+";right:-21px}
+@media(max-width:850px){.trace ol{grid-template-columns:1fr}.trace li:not(:last-child):after{content:"\2193";top:100%;right:50%}.trace li.parallel:after{content:"+"}.tabs{gap:3px;padding:8px}.trace{padding:16px}button{padding:5px 8px}}
+</style>
+<header><nav>
+<b><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#2459df"/><path d="M15 13l3-3a5 5 0 017 7l-4 4m-2 0-3 3a5 5 0 01-7-7l4-4m0 8 8-8" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round"/></svg>Ankit Saini</b>
+<a href="#architecture">Architecture</a><a href="#flow">Request flow</a><a href="#results">Findings</a>
+<a class="btn" href="https://github.com/akcodec/url-shortener/tree/feat/prometheus-grafana">GitHub</a>
+</nav></header>
+<main>
+<div class="intro">
+<small>Backend engineering &nbsp; / &nbsp; Case study</small>
+<h1>URL Shortener<span>.</span></h1>
+<p>How do you track a click without making the visitor wait for an analytics write? I built a FastAPI service that redirects from Redis or PostgreSQL and sends click events to Kafka in the background.</p>
+</div>
+<div id="architecture" class="panel">
+<div class="bar"><h2>System architecture</h2><div class="key"><span>Request path</span><span>Background work</span></div></div>
+<div class="tabs" aria-label="Architecture views">
+<button aria-pressed="true">Overview</button><button>Create</button><button>Redirect</button><button>Click pipeline</button><button>Analytics</button><button>Monitoring</button>
+</div>
+<div class="trace" hidden aria-live="polite"></div>
+<div class="map">
+<svg viewBox="0 0 1080 312" role="img" aria-label="Nginx routes browsers to FastAPI. FastAPI checks Redis, falls back to PostgreSQL and queues events for Kafka. A consumer writes clicks to PostgreSQL.">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#2459df" d="M0 0L10 5 0 10Z"/></marker>
+<marker id="event" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#087f71" d="M0 0L10 5 0 10Z"/></marker>
+</defs>
+<g fill="none" stroke-width="2.4">
+<path stroke="#2459df" marker-end="url(#arrow)" d="M247 75H291"/><path stroke="#2459df" marker-end="url(#arrow)" d="M510 75H554"/><path stroke="#2459df" marker-end="url(#arrow)" d="M773 75H817"/>
+<path stroke="#2459df" marker-end="url(#arrow)" d="M717 117V147Q717 159 729 159H915Q927 159 927 171V193"/>
+<g stroke="#087f71" stroke-dasharray="6 5" marker-end="url(#event)">
+<path d="M612 117V147Q612 159 600 159H414Q402 159 402 171V193"/>
+<path d="M510 237H554"/><path d="M773 237H817"/>
+</g></g>
+<text x="438" y="148" style="font-size:14px;fill:#087f71">Queue click</text>
+<text x="756" y="148" style="font-size:14px;fill:#2459df">Cache miss</text>
+<g transform="translate(31 33)">
+<rect width="216" height="84" rx="12" />
+<path transform="translate(17 27)" d="M1 4H29V26H1ZM1 10H29M5 7H6M10 7H11" fill="none" stroke="#2459df" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="62" y="37" >Browser</text><text x="62" y="59" class="sub" >GET /{code}</text></g>
+<g transform="translate(294 33)">
+<rect width="216" height="84" rx="12" />
+<path transform="translate(17 27)" d="M2 15H10Q15 15 15 10V9Q15 5 19 5H28M15 13V21Q15 25 19 25H28M24 1L28 5 24 9M24 21L28 25 24 29" fill="none" stroke="#2459df" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="62" y="37" >Nginx</text><text x="62" y="59" class="sub" >Round-robin</text></g>
+<g transform="translate(557 33)">
+<rect width="216" height="84" rx="12" class="primary"/>
+<path transform="translate(17 27)" d="M18 1L4 18H14L11 29 26 11H16Z" fill="none" stroke="white" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="62" y="37" fill="white">FastAPI</text><text x="62" y="59" class="sub" style="fill:white">2 APIs &#215; 2 workers</text></g>
+<g transform="translate(820 33)">
+<rect width="216" height="84" rx="12" />
+<path transform="translate(17 27)" d="M1 8L15 2 29 8 15 14ZM1 15L15 21 29 15M1 22L15 28 29 22" fill="none" stroke="#d34042" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="62" y="37" >Redis</text><text x="62" y="59" class="sub" >5 min cache</text></g>
+<g transform="translate(294 195)">
+<rect width="216" height="84" rx="12" />
+<path transform="translate(17 27)" d="M14 11V7M14 19V23M18 13L23 9M18 17L23 21M10 15a4 4 0 1 0 8 0a4 4 0 1 0-8 0M11 4a3 3 0 1 0 6 0a3 3 0 1 0-6 0M11 26a3 3 0 1 0 6 0a3 3 0 1 0-6 0M23 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M23 23a3 3 0 1 0 6 0a3 3 0 1 0-6 0" fill="none" stroke="#087f71" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="62" y="37" >Kafka</text><text x="62" y="59" class="sub" >3 partitions</text></g>
+<g transform="translate(557 195)">
+<rect width="216" height="84" rx="12" />
+<path transform="translate(17 27)" d="M4 2H26V28H4ZM9 15L13 19 21 10" fill="none" stroke="#087f71" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="62" y="37" >Consumer</text><text x="62" y="59" class="sub" >Deduplicate</text></g>
+<g transform="translate(820 195)">
+<rect width="216" height="84" rx="12" />
+<path transform="translate(17 27)" d="M3 7a12 5 0 1 0 24 0a12 5 0 1 0-24 0M3 7V23a12 5 0 0 0 24 0V7M3 15a12 5 0 0 0 24 0" fill="none" stroke="#2459df" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="62" y="37" >PostgreSQL</text><text x="62" y="59" class="sub" >Links + clicks</text></g>
+<text x="33" y="221" style="fill:#2459df;font-size:15px">&#8617; HTTP 302</text>
+<text x="33" y="247" class="sub">The browser follows</text><text x="33" y="267" class="sub">the destination URL.</text>
+</svg>
+<div class="mobile"><b>Request path</b><p>Browser &#8594; Nginx &#8594; FastAPI<br>2 replicas &#215; 2 workers</p><p>Redis &#8594; PostgreSQL on miss<br>FastAPI returns HTTP 302</p><b style="color:var(--teal)">Background work</b><p>Local queue &#8594; Kafka &#8594; Consumer &#8594; PostgreSQL</p></div>
+</div>
+<p class="caption"><strong>Observability</strong> &nbsp; Prometheus scrapes both APIs and three exporters every 10 seconds. Grafana shows latency, cache hits and Kafka lag.</p>
+</div>
+<section id="flow"><small>Implementation</small><h2>Inside a request</h2>
+<details open><summary>Create a short link &nbsp; <code>POST /api/v1/links</code></summary>
+<p>A Redis token bucket allows 12 creates per IP and refills one token every five seconds. FastAPI generates a seven-character code. A unique constraint in PostgreSQL prevents collisions, with up to five insert attempts.</p></details>
+<details><summary>Resolve and redirect &nbsp; <code>GET /{short_code}</code></summary>
+<p>The async handler checks Redis first. On a miss it tries a per-code lock, checks again and reads PostgreSQL if needed. The lock owner caches the result for five minutes. A missing code returns 404 without a click. A successful lookup queues one event and returns 302.</p></details>
+<details><summary>Record a click &nbsp; <code>Kafka / url-clicks</code></summary>
+<p>Each worker drains a queue of up to 1,000 events. The consumer writes each UUID once using ON CONFLICT DO NOTHING, then commits the next Kafka offset. Replays are safe for the same ID, but clicks can be lost before Kafka receives them.</p></details>
+<details><summary>Read analytics &nbsp; <code>GET /api/v1/links/{short_code}/analytics</code></summary>
+<p>PostgreSQL groups saved clicks by UTC day and ranks the top 10 referrers. In a separate one-million-row experiment, a composite index on (short_code, clicked_at) cut median time for a seven-day count from 149.56 ms to 10.13 ms. This development-only endpoint can trail live traffic while the consumer catches up.</p></details></section>
+<section id="results"><small>Performance</small><h2>What happened under load?</h2>
+<p style="margin-bottom:16px">Local Locust runs with 100 users for about two minutes each. RPS includes failures.</p>
+<div class="panel"><table><thead><tr><th>Traffic</th><th>Avg RPS</th><th>P95</th><th>Failures</th></tr></thead><tbody>
+<tr><td>One hot link</td><td>103.45</td><td>2.3 s</td><td>89 / 12,057</td></tr>
+<tr><td>10K random</td><td>94.25</td><td>2.7 s</td><td>15 / 11,124</td></tr>
+<tr><td>80/20 mixed</td><td><strong>139.70</strong></td><td>1.6 s</td><td>43 / 16,615</td></tr>
+</tbody></table></div>
+<div class="findings"><div><h3>Hot links still had slow outliers</h3><p>The hot link reached roughly 96% cache hits near the end, yet P99 was 9.6 seconds. Logs showed 41 database pool timeouts and 48 gateway failures.</p></div>
+<div><h3>A redirect can succeed and lose a click</h3><p>The same run logged 1,227 full-queue drops. Kafka lag alone misses these losses. I track queue depth and drops separately from broker lag.</p></div></div>
+<a href="https://github.com/akcodec/url-shortener/tree/feat/prometheus-grafana/Proofs_docs">View the Locust reports</a></section>
+</main><footer>Built by Ankit Saini <a href="https://github.com/akcodec/url-shortener/tree/feat/prometheus-grafana/src/url_shortener">Explore the Python code</a></footer>
+<script>
+const paths = [
+  null,
+  ["Create a link", "POST /api/v1/links",
+    ["Browser", "Send an HTTP or HTTPS destination."],
+    ["Nginx", "Forward to one API replica with the client IP."],
+    ["Redis + Lua", "Consume a token from the shared per-IP bucket."],
+    ["PostgreSQL", "Insert a random seven-character code under a unique constraint."],
+    "201 Created returns the code and short URL. The bucket starts with 12 tokens and refills one every five seconds. An empty bucket returns 429. If Redis fails, creation returns 503."],
+  ["Resolve a short code", "GET /LT00001",
+    ["Nginx", "Round-robin across two APIs, each with two Uvicorn workers."],
+    ["FastAPI", "An async worker calls resolve_url before the redirect handler."],
+    ["Redis", "A hit supplies the URL immediately. A miss triggers a lock and a second lookup."],
+    ["PostgreSQL", "Only unresolved requests query links. The lock owner caches a match for 300 seconds."],
+    "A match queues one click and returns 302 with Location. A missing code returns 404 without a click. The five-second lock reduces duplicate reads, but a waiter can fall back to SQL after one second."],
+  ["Save a click", "url-clicks / analytics-group",
+    ["Local queue", "One queue per worker holds up to 1,000 clicks."],
+    ["Kafka broker", "The producer keys JSON events by UUID across three partitions."],
+    ["Consumer", "Validate one event and insert it into click_events. Ignore duplicate IDs."],
+    ["Offset commit", "After PostgreSQL commits, save the next offset for that partition."],
+    "If the worker crashes between commits, replaying the same UUID is safe. Invalid events pause their partition. Events lost before Kafka receives them cannot be recovered from offsets."],
+  ["Read a report", "GET /api/v1/links/{code}/analytics",
+    ["FastAPI", "Validate the optional UTC start and end dates."],
+    ["links", "Check the code exists. Unknown codes return 404."],
+    ["click_events", "Filter by code and time. Group by UTC day and referrer in SQL."],
+    ["JSON response", "Return totals, daily counts and the top ten sources."],
+    "The development-only report reads committed events. The composite index puts short_code first for equality, then clicked_at for a date range. If the consumer falls behind, the report trails actual traffic."],
+  ["Observe the system", "10-second scrape interval",
+    ["API workers", "Counters and histograms share a temporary directory per API container."],
+    ["Exporters", "Three additional endpoints report Redis, PostgreSQL and Kafka statistics."],
+    ["Prometheus", "Pull from both APIs and all three exporters, then store time series."],
+    ["Grafana", "Query request rates, P95 latency, cache hits, queue drops and lag."],
+    "APIs and exporters are independent sources. A healthy scrape only confirms that the endpoint responded. Compare HTTP errors with worker exits, SQL waits and queue drops to investigate a slowdown."]
+];
+const buttons=document.querySelectorAll(".tabs button"), trace=document.querySelector(".trace");
+buttons.forEach((button,i)=>button.onclick=()=>{
+  buttons.forEach(b=>b.setAttribute("aria-pressed",b===button));
+  document.querySelector(".map").hidden=!!i;
+  document.querySelector(".caption").hidden=!!i;
+  trace.hidden=!i;
+  if(!i)return;
+  const [title,label,...steps]=paths[i], note=steps.pop();
+  trace.innerHTML=`<h3>${title}</h3><code>${label}</code><ol>${steps.map(([name,desc],j)=>`<li class="${i===5 && j===0?'parallel':''}"><b>${name}</b><p>${desc}</p></li>`).join("")}</ol><p>${note}</p>`;
+});
+</script>
+</html>
