@@ -1,11 +1,14 @@
 x-api: &api
   image: url-shortener-api:local
   networks: [default, proxy]
-  environment: &app-env
-    DATABASE_URL: postgresql+psycopg://shortener:local_dev_password@db:5432/shortener
-    REDIS_URL: redis://redis:6379/0
-    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    KAFKA_TOPIC: url-clicks
+  environment:
+    PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+    <<: &app-env
+      DATABASE_URL: postgresql+psycopg://shortener:local_dev_password@db:5432/shortener
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC: url-clicks
+      ENABLE_DEV_ANALYTICS: "${ENABLE_DEV_ANALYTICS:-0}"
 
   depends_on:
     - db
@@ -14,6 +17,8 @@ x-api: &api
   cpus: 1
   mem_limit: 256m
 
+  tmpfs:
+    - /tmp/prometheus
   command:
     - /app/.venv/bin/uvicorn
     - url_shortener.api:app
@@ -123,6 +128,42 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
 
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboards:/etc/grafana/dashboards:ro
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.74.0
+    environment:
+      REDIS_ADDR: redis://redis:6379
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.18.1
+    environment:
+      DATA_SOURCE_NAME: postgresql://shortener:local_dev_password@db:5432/shortener?sslmode=disable
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    command: ["--kafka.server=kafka:9092", "--topic.filter=^url-clicks$$", "--group.filter=^analytics-group$$"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: on-failure
+
 networks:
   proxy:
     ipam:
@@ -132,3 +173,5 @@ networks:
 volumes:
   postgres_data:
   kafka_data:
+  prometheus_data:
+  grafana_data:

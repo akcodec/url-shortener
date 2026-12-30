@@ -10,6 +10,8 @@ from uuid import uuid4
 from aiokafka import AIOKafkaProducer
 from fastapi import Request
 
+from url_shortener import metrics
+
 logger = logging.getLogger("uvicorn.error")
 
 
@@ -45,7 +47,9 @@ class ClickPublisher:
         }
         try:
             self.queue.put_nowait(event)
+            metrics.queued.set(self.queue.qsize())
         except asyncio.QueueFull:
+            metrics.dropped.inc()
             logger.warning("Click queue full, dropped event %s", event["event_id"])
 
     async def run(self):
@@ -58,18 +62,23 @@ class ClickPublisher:
                 await producer.start()
                 while True:
                     event = await self.queue.get()
+                    metrics.queued.set(self.queue.qsize())
                     try:
                         metadata = await producer.send_and_wait(
                             self.topic,
                             key=event["event_id"].encode(),
                             value=json.dumps(event).encode(),
                         )
+                        metrics.published.inc()
                         logger.debug("Delivered click %s partition=%s offset=%s",
                                      event["event_id"], metadata.partition, metadata.offset)
                     except asyncio.CancelledError:
+                        metrics.dropped.inc()
                         logger.warning("Shutdown interrupted delivery of %s", event["event_id"])
                         raise
                     except Exception:
+                        metrics.failed.inc()
+                        metrics.dropped.inc()
                         logger.exception("Click delivery failed for %s", event["event_id"])
                     finally:
                         self.queue.task_done()
@@ -87,6 +96,7 @@ class ClickPublisher:
         try:
             await asyncio.wait_for(self.queue.join(), timeout=5)
         except TimeoutError:
+            metrics.dropped.inc(self.queue.qsize())
             logger.warning("Shutdown dropped %d queued clicks", self.queue.qsize())
         finally:
             self.worker.cancel()

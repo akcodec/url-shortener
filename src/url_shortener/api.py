@@ -1,20 +1,23 @@
+import os
 import secrets
 import string
 from contextlib import asynccontextmanager
+from datetime import UTC, date, datetime, time
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import AnyHttpUrl, BaseModel
 from redis.exceptions import RedisError
-from sqlalchemy import select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
+from url_shortener import metrics
 from url_shortener.cache import async_redis_client, cache_url, get_cache_lock, get_cached_url, redis_client
 from url_shortener.database import async_engine, engine, get_async_db, get_db
 from url_shortener.kafka_producer import ClickPublisher
-from url_shortener.models import Link
+from url_shortener.models import ClickEvent, Link
 from url_shortener.rate__limiter import enforce_create_limit
 
 
@@ -25,6 +28,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await app.state.publisher.close()
+        metrics.worker_exit()
         await async_redis_client.aclose()
         await async_engine.dispose()
         redis_client.close()
@@ -32,6 +36,10 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="URL Shortener", lifespan=lifespan)
+app.add_middleware(metrics.RequestMetrics)
+app.add_api_route("/metrics", metrics.scrape, methods=["GET"], include_in_schema=False)
+metrics.monitor_sql(engine)
+metrics.monitor_sql(async_engine.sync_engine)
 
 
 class CreateLinkRequest(BaseModel):
@@ -101,6 +109,7 @@ async def resolve_url(
     short_code: str, db: AsyncSession = Depends(get_async_db)
 ) -> str:
     original_url = await get_cached_url(short_code)
+    metrics.cache.labels("miss" if original_url is None else "hit").inc()
     if original_url is None:
         lock = get_cache_lock(short_code)
         try:
@@ -135,3 +144,47 @@ async def redirect_link(
         status_code=302,
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.get("/api/v1/links/{short_code}/analytics")
+async def link_analytics(
+    short_code: str,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    db: AsyncSession = Depends(get_async_db),
+):
+    if os.getenv("ENABLE_DEV_ANALYTICS") != "1":
+        raise HTTPException(status_code=404, detail="Not found")
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(status_code=422, detail="start_date must be on or before end_date")
+
+    link_id = await db.scalar(select(Link.id).where(Link.short_code == short_code))
+    if link_id is None:
+        raise HTTPException(status_code=404, detail="Short URL not found")
+
+    filters = [ClickEvent.short_code == short_code]
+    if start_date:
+        filters.append(ClickEvent.clicked_at >= datetime.combine(start_date, time.min, UTC))
+    if end_date:
+        filters.append(ClickEvent.clicked_at <= datetime.combine(end_date, time.max, UTC))
+
+    day = cast(func.timezone("UTC", ClickEvent.clicked_at), Date).label("date")
+    clicks = func.count().label("clicks")
+    daily = await db.execute(
+        select(day, clicks).where(*filters).group_by(day).order_by(day)
+    )
+    daily_clicks = daily.mappings().all()
+
+    source = func.coalesce(func.nullif(ClickEvent.referrer_domain, ""), "unknown").label(
+        "referrer_domain"
+    )
+    top = await db.execute(
+        select(source, clicks).where(*filters).group_by(source)
+        .order_by(clicks.desc(), source).limit(10)
+    )
+    return {
+        "short_code": short_code,
+        "total_clicks": sum(row["clicks"] for row in daily_clicks),
+        "daily_clicks": daily_clicks,
+        "top_referrers": top.mappings().all(),
+    }

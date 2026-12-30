@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import (
     BigInteger,
     Identity,
+    Index,
     String,
     Text,
     DateTime,
@@ -43,6 +44,13 @@ class Link(Base):
 
 class ClickEvent(Base):
     __tablename__ = "click_events"
+    __table_args__ = (
+        Index(
+            "idx_click_events_short_code_clicked_at",
+            "short_code",
+            "clicked_at",
+        ),
+    )
 
     event_id: Mapped[UUID] = mapped_column(primary_key=True)
     short_code: Mapped[str] = mapped_column(String(7), index=True)

@@ -1,0 +1,585 @@
+{
+  "uid": "url-shortener",
+  "title": "URL Shortener",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requests per second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(shortener_requests_total[2m]))",
+          "legendFormat": "All routes",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "HTTP latency",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(shortener_request_seconds_bucket[2m])))",
+          "legendFormat": "P50",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(shortener_request_seconds_bucket[2m])))",
+          "legendFormat": "P95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(shortener_request_seconds_bucket[2m])))",
+          "legendFormat": "P99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "HTTP errors (4xx + 5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(rate(shortener_requests_total{status=~\"[45]..\"}[2m])) or vector(0)) / sum(rate(shortener_requests_total[2m]))",
+          "legendFormat": "Error ratio",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Traffic by API",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (instance) (rate(shortener_requests_total[2m]))",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Redirect cache hit ratio",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(shortener_cache_total{result=\"hit\"}[2m])) / sum(rate(shortener_cache_total[2m]))",
+          "legendFormat": "Hit ratio",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Redis memory",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "redis_memory_used_bytes",
+          "legendFormat": "Used",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "SQL query latency",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(shortener_query_seconds_bucket[2m])))",
+          "legendFormat": "P95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(shortener_query_seconds_sum[2m])) / sum(rate(shortener_query_seconds_count[2m]))",
+          "legendFormat": "Mean",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Kafka consumer lag - analytics-group",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_consumergroup_lag{consumergroup=\"analytics-group\",topic=\"url-clicks\"}",
+          "legendFormat": "Partition {{partition}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Kafka delivery problems",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(shortener_publish_failures_total[2m]))",
+          "legendFormat": "Send failures",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(shortener_dropped_total[2m]))",
+          "legendFormat": "Dropped",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "API scrape availability",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"api\"}",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "API CPU - 100% = 1 core",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(shortener_container_cpu_seconds_total[2m])",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "API memory - includes cache",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "shortener_container_memory_bytes",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Local click queues",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "shortener_queued",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "Kafka acknowledged clicks",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(shortener_published_total[2m])",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "Database and cache availability",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pg_up",
+          "legendFormat": "PostgreSQL",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "redis_up",
+          "legendFormat": "Redis",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "HTTP responses by status",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shortener-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (rate(shortener_requests_total[2m]))",
+          "legendFormat": "{{status}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shortener-prom"
+          }
+        }
+      ]
+    }
+  ]
+}
