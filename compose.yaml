@@ -126,6 +126,7 @@ services:
     environment:
       SHOW_UPSTREAM: "${SHOW_UPSTREAM:-1}"
     volumes:
+      - ./frontend/index.html:/usr/share/nginx/html/index.html:ro
       - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
 
   prometheus:
